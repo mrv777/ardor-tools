@@ -1,0 +1,9 @@
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+
+# Pin a transitive dep to a release old enough to clear the deploy box's
+# pnpm minimumReleaseAge supply-chain policy (5.22.2 was published the same
+# day; 5.22.1 is the prior, policy-compliant release).
+overrides:
+  enhanced-resolve: 5.22.1

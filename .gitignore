@@ -1,0 +1,25 @@
+# This working directory also holds local-only operational data that must never
+# be published. Default to ignoring EVERYTHING, then explicitly allow only
+# vetted, secret-free files.
+*
+
+# --- allowed: repo meta ---
+!.gitignore
+!LICENSE
+!README.md
+
+# --- allowed: the Next.js explorer rebuild (source only) ---
+# Re-include the explorer subtree, then re-exclude its build artifacts and
+# secrets. The original explorer source was lost; this rebuild lives in git.
+!explorer/
+!explorer/**
+explorer/node_modules/
+explorer/.next/
+explorer/next-env.d.ts
+explorer/*.tsbuildinfo
+.DS_Store
+# env: keep the example, ignore real env files
+explorer/.env*
+!explorer/.env.example
+AGENTS.md
+CLAUDE.md
