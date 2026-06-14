@@ -64,12 +64,14 @@ export function txLabel(tx: Transaction, constants?: Constants): string {
 }
 
 /**
- * Derive a display status. Unconfirmed txs have no block / zero confirmations;
- * an errorMessage marks a failed (but included) transaction.
+ * Derive a display status. A tx is confirmed once it is included in a block —
+ * a tx in the chain tip block legitimately reports `confirmations: 0`, so block
+ * presence (not the confirmation count) is the signal. Unconfirmed (mempool)
+ * txs have no block; an errorMessage marks a failed (but included) transaction.
  */
 export function txStatus(tx: Transaction): TxStatus {
   if (tx.errorMessage) return "failed";
-  if (tx.block == null || (tx.confirmations ?? 0) <= 0) return "unconfirmed";
+  if (tx.block == null) return "unconfirmed";
   return "confirmed";
 }
 

@@ -32,6 +32,13 @@ export const MAX_API_RECORDS = 100;
 export const REVALIDATE = {
   /** Confirmed blocks / transactions never change once buried. */
   immutable: 60 * 60 * 24,
+  /**
+   * Recent blocks / transactions that are still within the node's reorg range.
+   * A reorg can orphan a block (and its txs) that previously looked confirmed,
+   * so detail pages must not cache these as immutable — this bounds the stale
+   * window so any reorg self-heals quickly.
+   */
+  recent: 60,
   /** Account / asset state — changes, but tolerates a short stale window. */
   short: 30,
   /** Chain tip (status, latest blocks/txs). */

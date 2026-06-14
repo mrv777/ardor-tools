@@ -12,8 +12,9 @@ import { PageContainer, PageTitle } from "@/components/layout/page-container";
 import { ArdorApiError, getBlock, getCachedConstants } from "@/lib/ardor/node";
 import { fmt, formatAmount, formatTimestamp, requestNow } from "@/lib/ardor/format";
 
-// Confirmed blocks are immutable, so cache aggressively.
-export const revalidate = 3600;
+// Recent blocks can be reorged (a once-"confirmed" block can be orphaned and
+// replaced at the same height), so keep the stale window short.
+export const revalidate = 60;
 
 export async function generateMetadata({
   params,

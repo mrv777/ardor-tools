@@ -136,7 +136,8 @@ export function getBlock(
   return nodeRequest<Block>(
     "getBlock",
     { ...params },
-    { revalidate: REVALIDATE.immutable, ...opts },
+    // Recent blocks are reorg-able, so don't cache as immutable (see REVALIDATE).
+    { revalidate: REVALIDATE.recent, ...opts },
   );
 }
 
@@ -164,7 +165,8 @@ export function getTransaction(
   return nodeRequest<Transaction>(
     "getTransaction",
     { ...params },
-    { revalidate: REVALIDATE.immutable, ...opts },
+    // A reorg can orphan a once-confirmed tx, so don't cache as immutable.
+    { revalidate: REVALIDATE.recent, ...opts },
   );
 }
 

@@ -17,6 +17,10 @@ import { chainDecimals } from "@/lib/ardor/chains";
 import { fmt, formatAmount, formatTimestamp, trunc, requestNow } from "@/lib/ardor/format";
 import { isChildChainBlock, txStatus, txTypeName } from "@/lib/ardor/tx-types";
 
+// A reorg can orphan a once-confirmed tx, so make ISR explicit (and short)
+// rather than letting this page render fully static.
+export const revalidate = 60;
+
 export async function generateMetadata({
   params,
 }: {
