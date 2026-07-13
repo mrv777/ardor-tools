@@ -19,6 +19,13 @@ export const ARDOR_NODE_URL = required("ARDOR_NODE_URL", "https://ardor.tools/ar
 export const ARDOR_API_URL = required("ARDOR_API_URL", "https://ardor.tools/api");
 
 /**
+ * Atomic JSON snapshot written by the in-process Ardor rich-list add-on.
+ * Empty outside production: callers fail closed instead of showing the old,
+ * incomplete activity-discovery index as though it were canonical.
+ */
+export const ARDOR_RICH_LIST_SNAPSHOT = process.env.ARDOR_RICH_LIST_SNAPSHOT || "";
+
+/**
  * The node caps any list request at 100 records (`nxt.maxAPIRecords`).
  * Build all pagination around this ceiling.
  */

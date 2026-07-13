@@ -1,6 +1,7 @@
 import {
   ChainTag,
   DataTable,
+  ForgerCountdown,
   HashLink,
   InfoTip,
   Mono,
@@ -15,7 +16,7 @@ import {
   getNextBlockGenerators,
   getPeers,
 } from "@/lib/ardor/node";
-import { chainState, fmt, formatAmount } from "@/lib/ardor/format";
+import { chainState, fmt, formatAmount, requestNow } from "@/lib/ardor/format";
 import type { BundlerRate, NextGenerator, Peer } from "@/lib/ardor/types";
 import { Archive, Server } from "lucide-react";
 
@@ -129,6 +130,7 @@ function VersionRow({
 }
 
 export default async function NetworkPage() {
+  const serverNow = requestNow();
   const [statusR, gensR, ratesR, peersR] = await Promise.allSettled([
     getBlockchainStatus(),
     getNextBlockGenerators({ limit: 12 }),
@@ -140,6 +142,8 @@ export default async function NetworkPage() {
   const gens = gensR.status === "fulfilled" ? gensR.value : null;
   const rates: BundlerRate[] = ratesR.status === "fulfilled" ? ratesR.value : [];
   const peers: Peer[] = peersR.status === "fulfilled" ? peersR.value : [];
+  // numberOfBlocks is a count including genesis; height is zero-based.
+  const blockHeight = status ? Math.max(0, status.numberOfBlocks - 1) : null;
 
   const connectedPeers = peers.filter((p) => p.state === 1);
   const connected = connectedPeers.length;
@@ -261,12 +265,12 @@ export default async function NetworkPage() {
       key: "deadline",
       header: (
         <span className="inline-flex items-center gap-1">
-          Next in (s)
-          <InfoTip text="The estimated number of seconds until this account is next eligible to forge a block. Lower means sooner." />
+          Est. remaining (s)
+          <InfoTip text="Live countdown to this node's predicted absolute hit time. “Due” means that time passed while the node is still waiting for a new block; predictions can change after every block." />
         </span>
       ),
       align: "right",
-      cell: (g) => <Mono className="text-text-mid">{fmt(g.deadline)}</Mono>,
+      cell: (g) => <ForgerCountdown hitTime={g.hitTime} serverNow={serverNow} />,
     },
   ];
 
@@ -277,15 +281,15 @@ export default async function NetworkPage() {
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
         <StatTile
           label="Block Height"
-          value={status ? fmt(status.numberOfBlocks) : "—"}
+          value={blockHeight != null ? fmt(blockHeight) : "—"}
           status={status ? chainState(status.blockchainState) : undefined}
           info="The total number of blocks in the chain. “Synced” means this explorer's node is fully up to date with the network."
         />
         <StatTile
           label="Active Forgers"
           value={gens ? fmt(gens.activeCount) : "—"}
-          caption="eligible to forge next"
-          info="“Forging” is how Ardor produces blocks (its proof-of-stake equivalent of mining). This counts the accounts currently eligible to forge the next block."
+          caption="reported by this node"
+          info="This node's in-memory set of accounts currently eligible to forge. Nodes can report different counts because they have observed different active generators; it is not a chain-wide consensus value."
         />
         <StatTile
           label="Connected Peers"
@@ -313,7 +317,7 @@ export default async function NetworkPage() {
           title="Upcoming Forgers"
           icon="⛏"
           action={
-            <InfoTip text="The accounts predicted to forge (produce) the next blocks, in order. Forging is Ardor's proof-of-stake equivalent of mining." />
+            <InfoTip text="This node's local prediction of accounts most likely to forge next. The active-generator set is learned in memory, so another explorer or node can legitimately show a different order or count at the same block." />
           }
         >
           <DataTable

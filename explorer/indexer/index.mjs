@@ -1,9 +1,8 @@
 /**
- * Ardor balance / activity indexer.
+ * Ardor activity indexer.
  *
  * Follows the chain forward over the stable HTTP API and maintains, in the
  * existing Mongo `ardor` DB (collections prefixed `idx_`):
- *   - idx_accounts     per-account balances per chain  → rich list (top N)
  *   - idx_daily        per-day transaction counts        → Daily Transactions
  *   - idx_daily_acct   per-day (day,account) occurrences → Active Accounts
  *   - idx_state        the block cursor + checkpoints
@@ -12,13 +11,14 @@
  * never touches the explorer or the live markets API. Idempotent per block
  * (the cursor only advances after a block is committed), so restarts are safe.
  *
- * Known approximations (documented in the UI):
+ * Rich-list balances are intentionally not maintained here. The explorer reads
+ * the canonical SELECT-only snapshot produced inside the Ardor JVM instead,
+ * avoiding hundreds of per-account API calls each poll cycle.
+ *
+ * Known approximation (documented in the UI):
  *   - "Active accounts" is counted from parent-block participants (generators +
  *     parent-tx senders/recipients). Per-child-chain user accounts inside a
  *     ChildChainBlock are not expanded (would be an N+1 fetch per block).
- *   - The rich list converges over time as accounts are discovered from
- *     activity; it is complete for ARDR forgers immediately and fills in child
- *     balances as accounts are seen and refreshed.
  */
 import { MongoClient } from "mongodb";
 
@@ -27,15 +27,12 @@ const MONGO = process.env.MONGO_URL || "mongodb://127.0.0.1:27017";
 const DB = process.env.INDEXER_DB || "ardor";
 const BATCH = Number(process.env.INDEXER_BATCH || 50); // blocks per cycle
 const POLL_MS = Number(process.env.INDEXER_POLL_MS || 20000);
-const REFRESH_PER_CYCLE = Number(process.env.INDEXER_REFRESH || 80); // balance refreshes/cycle
 // Default start: only set on a fresh DB. 0 = from genesis (heavy); override via
 // INDEXER_START_HEIGHT to begin near the tip for a fast, useful bootstrap.
 const START_HEIGHT = process.env.INDEXER_START_HEIGHT
   ? Number(process.env.INDEXER_START_HEIGHT)
   : null;
 
-const CHAINS = [1, 2, 4, 7, 3, 5, 6];
-const DECIMALS = { 1: 8, 2: 8, 3: 4, 4: 8, 5: 8, 6: 4, 7: 8 };
 const EPOCH = Date.UTC(2018, 0, 1);
 const dayOf = (ts) => new Date(EPOCH + ts * 1000).toISOString().slice(0, 10);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -52,24 +49,14 @@ async function node(requestType, params = {}) {
   return j;
 }
 
-function nqtToCoins(nqt, decimals) {
-  if (nqt == null) return 0;
-  const s = String(nqt).split(".")[0];
-  if (!/^-?\d+$/.test(s)) return 0;
-  return Number(s) / 10 ** decimals;
-}
-
 async function main() {
   const client = await MongoClient.connect(MONGO);
   const db = client.db(DB);
-  const accounts = db.collection("idx_accounts");
   const daily = db.collection("idx_daily");
   const dailyAcct = db.collection("idx_daily_acct");
   const state = db.collection("idx_state");
 
   // indexes (idempotent)
-  for (const c of CHAINS) await accounts.createIndex({ [`bc.${c}`]: -1 });
-  await accounts.createIndex({ refreshedHeight: 1 });
   await dailyAcct.createIndex({ day: 1 });
 
   let cursor = await state.findOne({ _id: "cursor" });
@@ -90,8 +77,6 @@ async function main() {
       const tip = status.numberOfBlocks;
 
       if (cursor.lastHeight >= tip - 1) {
-        await seedGenerators(accounts);
-        await refreshBalances(accounts);
         await sleep(POLL_MS);
         continue;
       }
@@ -103,7 +88,7 @@ async function main() {
 
       for (let h = from; h <= to; h++) {
         const block = await node("getBlock", { height: h, includeTransactions: true });
-        await processBlock(block, { accounts, daily, dailyAcct });
+        await processBlock(block, { daily, dailyAcct });
         cursor.lastHeight = h;
       }
       await state.updateOne({ _id: "cursor" }, { $set: { lastHeight: cursor.lastHeight } });
@@ -115,7 +100,7 @@ async function main() {
   }
 }
 
-async function processBlock(block, { accounts, daily, dailyAcct }) {
+async function processBlock(block, { daily, dailyAcct }) {
   const day = dayOf(block.timestamp);
   const seen = new Set();
   if (block.generatorRS) seen.add(block.generatorRS);
@@ -146,79 +131,6 @@ async function processBlock(block, { accounts, daily, dailyAcct }) {
     }));
     await dailyAcct.bulkWrite(ops, { ordered: false }).catch(() => {});
   }
-
-  // mark accounts seen (balances filled by refreshBalances)
-  if (seen.size) {
-    const ops = [...seen].map((acct) => ({
-      updateOne: {
-        filter: { _id: acct },
-        update: { $set: { lastSeen: block.height }, $setOnInsert: { refreshedHeight: 0 } },
-        upsert: true,
-      },
-    }));
-    await accounts.bulkWrite(ops, { ordered: false }).catch(() => {});
-  }
-}
-
-/**
- * Seed the active forger set (getNextBlockGenerators) into idx_accounts. These
- * are the largest ARDR stakers, so the ARDR rich list is meaningful right away
- * rather than only after days of passive discovery.
- */
-async function seedGenerators(accounts) {
-  try {
-    const { generators = [] } = await node("getNextBlockGenerators", { limit: 200 });
-    if (!generators.length) return;
-    const ops = generators
-      .filter((g) => g.accountRS)
-      .map((g) => ({
-        updateOne: {
-          filter: { _id: g.accountRS },
-          update: { $setOnInsert: { refreshedHeight: 0 }, $set: { lastSeen: g.hitTime || 1 } },
-          upsert: true,
-        },
-      }));
-    if (ops.length) await accounts.bulkWrite(ops, { ordered: false }).catch(() => {});
-  } catch {
-    /* ignore */
-  }
-}
-
-async function refreshBalances(accounts) {
-  // refresh the most-stale accounts (lowest refreshedHeight) each cycle
-  const stale = await accounts
-    .find({})
-    .sort({ refreshedHeight: 1 })
-    .limit(REFRESH_PER_CYCLE)
-    .toArray();
-  for (const a of stale) {
-    const bal = {};
-    const bc = {};
-    for (const chain of CHAINS) {
-      try {
-        const r = await node("getBalance", { chain, account: a._id });
-        if (r.balanceNQT && r.balanceNQT !== "0") {
-          bal[String(chain)] = r.balanceNQT;
-          bc[String(chain)] = nqtToCoins(r.balanceNQT, DECIMALS[chain]);
-        }
-      } catch {
-        /* skip chain */
-      }
-    }
-    // capture the self-declared on-chain account name (if any) for labeling
-    let name = "";
-    try {
-      const acc = await node("getAccount", { account: a._id });
-      name = acc.name || "";
-    } catch {
-      /* ignore */
-    }
-    await accounts.updateOne(
-      { _id: a._id },
-      { $set: { bal, bc, name, refreshedHeight: a.lastSeen || 1, refreshedAt: new Date() } },
-    );
-  }
-  if (stale.length) log(`refreshed ${stale.length} account balances`);
 }
 
 main().catch((e) => {

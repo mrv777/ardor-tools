@@ -142,3 +142,40 @@ export function formatAmount(
 ): string {
   return fmt(nqtToCoins(nqt, decimals), Math.min(fractionDigits, decimals));
 }
+
+/**
+ * Format integer smallest units without converting through a JS number.
+ * This keeps rich-list balances exact even above Number.MAX_SAFE_INTEGER.
+ */
+export function formatAmountExact(
+  nqt: string | bigint,
+  decimals: number,
+  maximumFractionDigits = decimals,
+): string {
+  let raw: bigint;
+  try {
+    raw = typeof nqt === "bigint" ? nqt : /^-?\d+$/.test(nqt) ? BigInt(nqt) : 0n;
+  } catch {
+    raw = 0n;
+  }
+
+  const places = Number.isFinite(decimals)
+    ? Math.min(100, Math.max(0, Math.floor(decimals)))
+    : 0;
+  const shownPlaces = Number.isFinite(maximumFractionDigits)
+    ? Math.min(places, Math.max(0, Math.floor(maximumFractionDigits)))
+    : places;
+  const negative = raw < 0n;
+  const absolute = negative ? -raw : raw;
+  const scale = 10n ** BigInt(places);
+  const whole = absolute / scale;
+  const groupedWhole = whole.toLocaleString("en-US");
+
+  if (shownPlaces === 0) {
+    return `${negative ? "-" : ""}${groupedWhole}`;
+  }
+
+  const fullFraction = (absolute % scale).toString().padStart(places, "0");
+  const fraction = fullFraction.slice(0, shownPlaces).replace(/0+$/, "");
+  return `${negative ? "-" : ""}${groupedWhole}${fraction ? `.${fraction}` : ""}`;
+}

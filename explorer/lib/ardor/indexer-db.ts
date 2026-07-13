@@ -3,9 +3,9 @@ import "server-only";
 import { MongoClient, type Db } from "mongodb";
 
 /**
- * Read path for the Option-B indexer's Mongo collections (written by
- * indexer/index.mjs into the existing `ardor` DB). Powers the rich list and the
- * dashboard's Active-Accounts / Daily-Transactions charts. All accessors
+ * Read path for the activity indexer's Mongo collections (written by
+ * indexer/index.mjs into the existing `ardor` DB). Powers the dashboard's
+ * Active-Accounts / Daily-Transactions charts. All accessors
  * degrade to empty/null if Mongo or the indexed data is unavailable (e.g. local
  * dev with no Mongo), so pages render without it.
  */
@@ -28,37 +28,6 @@ async function getDb(): Promise<Db | null> {
   } catch {
     g._ardorMongo = undefined;
     return null;
-  }
-}
-
-export interface RichListEntry {
-  accountRS: string;
-  balanceNQT: string;
-  coins: number;
-  /** self-declared on-chain account name, if any */
-  name?: string;
-}
-
-/** Top accounts by balance on a chain (descending). Empty if not indexed. */
-export async function getRichList(chainId: number, limit = 100): Promise<RichListEntry[]> {
-  const db = await getDb();
-  if (!db) return [];
-  try {
-    const key = `bc.${chainId}`;
-    const docs = await db
-      .collection("idx_accounts")
-      .find({ [key]: { $gt: 0 } })
-      .sort({ [key]: -1 })
-      .limit(limit)
-      .toArray();
-    return docs.map((d) => ({
-      accountRS: String(d._id),
-      balanceNQT: d.bal?.[String(chainId)] ?? "0",
-      coins: d.bc?.[String(chainId)] ?? 0,
-      name: d.name || undefined,
-    }));
-  } catch {
-    return [];
   }
 }
 
@@ -105,17 +74,5 @@ export async function getDailySeries(days = 14): Promise<DailyPoint[]> {
     }));
   } catch {
     return [];
-  }
-}
-
-/** Indexer cursor height (how far the indexer has progressed), or null. */
-export async function getIndexerHeight(): Promise<number | null> {
-  const db = await getDb();
-  if (!db) return null;
-  try {
-    const c = await db.collection("idx_state").findOne({ _id: "cursor" as never });
-    return c ? Number(c.lastHeight) : null;
-  } catch {
-    return null;
   }
 }
