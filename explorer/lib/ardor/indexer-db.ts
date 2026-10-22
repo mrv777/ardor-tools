@@ -54,7 +54,7 @@ export async function getDailySeries(days = 14): Promise<DailyPoint[]> {
     const wanted = lastNDays(days);
     const txDocs = await db
       .collection<{ _id: string; tx?: number }>("idx_daily")
-      .find({ _id: { $in: wanted } })
+      .find({ _id: { $in: wanted } }, { projection: { tx: 1 } })
       .toArray();
     const txByDay = new Map(txDocs.map((d) => [String(d._id), Number(d.tx) || 0]));
 

@@ -1,6 +1,14 @@
+# pnpm 11 requires explicit decisions for optional install scripts.
+allowBuilds:
+  sharp: false
+  unrs-resolver: false
+  msw: false
+
+# Keep the same policy for local pnpm 10 installations.
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+  - msw
 
 # Pin a transitive dep to a release old enough to clear the deploy box's
 # pnpm minimumReleaseAge supply-chain policy (5.22.2 was published the same

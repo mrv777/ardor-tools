@@ -102,7 +102,7 @@ export default async function TopAccountsPage({
           Canonical confirmed balances at block{" "}
           <HashLink
             value={result.block}
-            href={`/block/${result.block}`}
+            href={`/block/${result.height}`}
             head={8}
             tail={6}
             size={12}

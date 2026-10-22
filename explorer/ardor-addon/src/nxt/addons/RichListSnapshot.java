@@ -168,12 +168,15 @@ public final class RichListSnapshot implements AddOn {
             throw new SQLException("Unsafe chain schema/table identifier");
         }
 
+        // Rank balances before looking up names so the join only handles the
+        // requested accounts, rather than every current positive balance.
         String sql = "SELECT b.account_id, b.balance, b.height, ai.name "
-                + "FROM " + schema + "." + table + " b "
+                + "FROM (SELECT account_id, balance, height FROM " + schema + "." + table + " "
+                + "WHERE latest = TRUE AND balance > 0 "
+                + "ORDER BY balance DESC, account_id ASC LIMIT ?) b "
                 + "LEFT JOIN PUBLIC.ACCOUNT_INFO ai "
                 + "ON ai.account_id = b.account_id AND ai.latest = TRUE "
-                + "WHERE b.latest = TRUE AND b.balance > 0 "
-                + "ORDER BY b.balance DESC, b.account_id ASC LIMIT ?";
+                + "ORDER BY b.balance DESC, b.account_id ASC";
 
         List<Map<String, Object>> rows = new ArrayList<>();
         try (PreparedStatement statement = connection.prepareStatement(sql)) {

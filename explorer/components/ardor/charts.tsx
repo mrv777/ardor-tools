@@ -12,6 +12,7 @@ function buildPath(
   pad = 4,
   domain?: readonly [number, number],
 ) {
+  if (data.length === 0) return { line: "", area: "", pts: [] };
   const min = domain ? domain[0] : Math.min(...data);
   const max = domain ? domain[1] : Math.max(...data);
   const rng = max - min || 1;

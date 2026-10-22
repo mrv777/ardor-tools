@@ -19,7 +19,14 @@ cp .env.example .env.local   # defaults already point at the live ardor.tools pr
 pnpm dev                     # http://localhost:3000
 ```
 
-Scripts: `pnpm dev` · `pnpm build` · `pnpm start` (port 3010) · `pnpm lint` · `pnpm typecheck`.
+Scripts: `pnpm dev` · `pnpm build` · `pnpm start` (port 3010) · `pnpm lint` · `pnpm typecheck` · `pnpm test`.
+
+The indexer stores per-height contributions and advances its cursor only after
+all analytics writes succeed. Its first run after upgrading rebuilds the last
+14 UTC days; a detected chain reorganization triggers the same repair. Older
+analytics are retained. `INDEXER_ONCE=1` performs one update cycle and exits.
+To include Mongo integration tests, set `INDEXER_TEST_MONGO_URL`; they use and
+remove uniquely named temporary collections in `INDEXER_TEST_DB` (default `ardor`).
 
 ## Environment
 
